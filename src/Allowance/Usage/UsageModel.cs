@@ -6,7 +6,7 @@ public enum UsageSection
     Weekly,
 }
 
-public sealed record UsageRow(UsageSection Section, string Label, int Percent, DateTimeOffset? ResetsAt);
+public sealed record UsageRow(UsageSection Section, string Label, int Percent, DateTimeOffset? ResetsAt, TimeSpan? Window = null);
 
 public sealed record UsageSnapshot(IReadOnlyList<UsageRow> Rows, DateTimeOffset FetchedAt, UsageBreakdown? Breakdown = null);
 

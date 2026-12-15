@@ -100,6 +100,11 @@ internal sealed class UsageStore
                     json.WriteString("resetsAt", resets);
                 }
 
+                if (row.Window is { } window)
+                {
+                    json.WriteNumber("windowMinutes", window.TotalMinutes);
+                }
+
                 json.WriteEndObject();
             }
 
@@ -126,7 +131,8 @@ internal sealed class UsageStore
                 (UsageSection)r.GetProperty("section").GetInt32(),
                 r.GetProperty("label").GetString() ?? string.Empty,
                 r.GetProperty("percent").GetInt32(),
-                r.TryGetProperty("resetsAt", out var resets) ? resets.GetDateTimeOffset() : null)).ToList();
+                r.TryGetProperty("resetsAt", out var resets) ? resets.GetDateTimeOffset() : null,
+                r.TryGetProperty("windowMinutes", out var window) ? TimeSpan.FromMinutes(window.GetDouble()) : null)).ToList();
             return new UsageSnapshot(rows, doc.RootElement.GetProperty("fetchedAt").GetDateTimeOffset());
         }
         catch (Exception e) when (e is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)

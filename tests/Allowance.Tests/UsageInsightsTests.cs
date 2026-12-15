@@ -17,6 +17,10 @@ public class UsageInsightsTests
         Assert.Equal(6.0 / 7, UsagePace.Elapsed(new UsageRow(UsageSection.Weekly, "All models", 1, Reset), Reset.AddDays(-1))!.Value, 3);
 
     [Fact]
+    public void PaceUsesTheStatedWindowWhenGiven() =>
+        Assert.Equal(0.5, UsagePace.Elapsed(new UsageRow(UsageSection.Session, "Current session", 1, Reset, TimeSpan.FromHours(2)), Reset.AddHours(-1))!.Value, 3);
+
+    [Fact]
     public void PaceIsClampedAndNeedsAReset()
     {
         Assert.Equal(1, UsagePace.Elapsed(Session(1, Reset), Reset.AddHours(1)));

@@ -9,8 +9,13 @@ public static partial class UsageParser
 {
     private const int CommandNotFound = 127;
 
-    [GeneratedRegex(@"^\s*(?<label>[^:]+?):\s*<?\s*(?<pct>\d{1,3})%\s+used(?:\W+resets\s+(?<when>.+?)(?:\s*\((?<tz>[^)]+)\))?)?\s*$", RegexOptions.IgnoreCase)]
+    // Fields between "used" and "resets" (such as "48m of 5h" or "day 3 of 7", added in CLI 2.1.34x) are captured as extras and never required.
+    [GeneratedRegex(@"^\s*(?<label>[^:]+?):\s*<?\s*(?<pct>\d{1,3})%\s+used(?:\s*·\s*(?<extra>(?!resets\b)[^·\s][^·]*?))*(?:\W+resets\s+(?<when>.+?)(?:\s*\((?<tz>[^)]+)\))?)?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex UsageLine();
+
+    // "48m of 5h" gives 5 hours; "day 3 of 7" gives 7 days.
+    [GeneratedRegex(@"\bof\s+(?<n>\d{1,3})\s*(?<unit>[mhd])?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex WindowLength();
 
     [GeneratedRegex(@"^(?:(?<mon>[A-Za-z]{3,9})\s+(?<day>\d{1,2})(?:,\s*(?<yr>\d{4}))?,?\s*(?:at\s+)?)?(?<h>\d{1,2})(?::(?<m>\d{2}))?\s*(?<ap>am|pm)$", RegexOptions.IgnoreCase)]
     private static partial Regex ResetTime();
@@ -85,19 +90,20 @@ public static partial class UsageParser
             var label = match.Groups["label"].Value;
             var percent = Math.Clamp(int.Parse(match.Groups["pct"].Value, CultureInfo.InvariantCulture), 0, 100);
             var resets = match.Groups["when"].Success ? ParseReset(match.Groups["when"].Value, match.Groups["tz"].Value, now) : null;
+            var window = match.Groups["extra"].Captures.Select(c => ParseWindow(c.Value)).FirstOrDefault(w => w is not null);
 
             var week = WeeklyLabel().Match(label);
             if (week.Success)
             {
-                rows.Add(new UsageRow(UsageSection.Weekly, Capitalize(week.Groups["scope"].Value), percent, resets));
+                rows.Add(new UsageRow(UsageSection.Weekly, Capitalize(week.Groups["scope"].Value), percent, resets, window));
             }
             else if (label.Contains("session", StringComparison.OrdinalIgnoreCase))
             {
-                rows.Add(new UsageRow(UsageSection.Session, label, percent, resets));
+                rows.Add(new UsageRow(UsageSection.Session, label, percent, resets, window));
             }
             else
             {
-                rows.Add(new UsageRow(UsageSection.Weekly, label, percent, resets));
+                rows.Add(new UsageRow(UsageSection.Weekly, label, percent, resets, window));
             }
         }
 
@@ -136,6 +142,28 @@ public static partial class UsageParser
         }
 
         return periods.Count > 0 ? new UsageBreakdown(note, periods) : null;
+    }
+
+    /// <summary>The window length stated in an extra field, or null. A bare number counts as days only when the field says "day".</summary>
+    public static TimeSpan? ParseWindow(string extra)
+    {
+        var match = WindowLength().Match(extra);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var n = int.Parse(match.Groups["n"].Value, CultureInfo.InvariantCulture);
+        var unit = match.Groups["unit"].Success ? char.ToLowerInvariant(match.Groups["unit"].Value[0])
+            : extra.Contains("day", StringComparison.OrdinalIgnoreCase) ? 'd' : '\0';
+        TimeSpan? window = unit switch
+        {
+            'm' => TimeSpan.FromMinutes(n),
+            'h' => TimeSpan.FromHours(n),
+            'd' => TimeSpan.FromDays(n),
+            _ => null,
+        };
+        return window > TimeSpan.Zero ? window : null;
     }
 
     /// <summary>Parses "Nov 9, 4:50am" or "7pm" in the CLI's zone. The CLI omits the year, so pick the nearest sensible one.</summary>

@@ -5,7 +5,7 @@ public static class UsagePace
     private static readonly TimeSpan SessionWindow = TimeSpan.FromHours(5);
     private static readonly TimeSpan WeeklyWindow = TimeSpan.FromDays(7);
 
-    /// <summary>How much of the row's window has passed, 0 to 1. Null when the reset time is unknown.</summary>
+    /// <summary>How much of the row's window has passed, 0 to 1. Uses the CLI's stated window length when given. Null when the reset time is unknown.</summary>
     public static double? Elapsed(UsageRow row, DateTimeOffset now)
     {
         if (row.ResetsAt is not { } resets)
@@ -13,7 +13,7 @@ public static class UsagePace
             return null;
         }
 
-        var window = row.Section == UsageSection.Session ? SessionWindow : WeeklyWindow;
+        var window = row.Window ?? (row.Section == UsageSection.Session ? SessionWindow : WeeklyWindow);
         return Math.Clamp(1 - ((resets - now) / window), 0, 1);
     }
 }

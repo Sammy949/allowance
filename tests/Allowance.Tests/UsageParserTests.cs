@@ -45,6 +45,60 @@ public class UsageParserTests
         Assert.Equal(new UsageRow(UsageSection.Weekly, "All models", 17, new DateTimeOffset(2026, 11, 13, 19, 0, 0, TimeSpan.FromHours(-5))), rows[1]);
     }
 
+    // CLI 2.1.347 (2026-12-15) added how far through each window you are.
+    private const string ElapsedText = """
+        You are currently using your subscription to power your Claude Code usage
+
+        Current session: 18% used · 48m of 5h · resets Nov 9, 4:50am (America/New_York)
+        Current week (all models): 31% used · day 3 of 7 · resets Nov 13, 7pm (America/New_York)
+
+        What's contributing to your usage?
+        Approximate · sessions on this machine only · shares overlap
+
+        Last 24h · 641 requests · 17 sessions
+          70%  Start fresh when you switch tasks · run /clear
+          Top skills: /some-skill 11%, /other-skill 6%
+        """;
+
+    [Fact]
+    public void ReadsLinesWithElapsedFieldsAndTheirWindowLengths()
+    {
+        var rows = UsageParser.ParseText(ElapsedText, Now);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(new UsageRow(UsageSection.Session, "Current session", 18, new DateTimeOffset(2026, 11, 9, 4, 50, 0, TimeSpan.FromHours(-5)), TimeSpan.FromHours(5)), rows[0]);
+        Assert.Equal(new UsageRow(UsageSection.Weekly, "All models", 31, new DateTimeOffset(2026, 11, 13, 19, 0, 0, TimeSpan.FromHours(-5)), TimeSpan.FromDays(7)), rows[1]);
+    }
+
+    [Fact]
+    public void ElapsedFormatClassifiesAsSuccessWithBreakdown()
+    {
+        var result = UsageParser.Classify(0, Json(ElapsedText), string.Empty, Now);
+
+        Assert.Equal(UsageFailure.None, result.Failure);
+        Assert.Equal(2, result.Snapshot!.Rows.Count);
+        Assert.NotNull(result.Snapshot.Breakdown);
+    }
+
+    [Fact]
+    public void UnknownExtraFieldsAreIgnored()
+    {
+        var row = Assert.Single(UsageParser.ParseText("Current session: 5% used · something new · resets 7pm (America/New_York)", Now));
+
+        Assert.Equal(5, row.Percent);
+        Assert.NotNull(row.ResetsAt);
+        Assert.Null(row.Window);
+    }
+
+    [Theory]
+    [InlineData("48m of 5h", 300)]
+    [InlineData("day 3 of 7", 10080)]
+    [InlineData("2h of 24h", 1440)]
+    [InlineData("3 of 7", null)]
+    [InlineData("something", null)]
+    public void WindowLengths(string extra, int? minutes) =>
+        Assert.Equal(minutes, UsageParser.ParseWindow(extra) is { } w ? (int)w.TotalMinutes : null);
+
     [Fact]
     public void UnknownWeeklyLinesAppearWithoutCodeChanges()
     {

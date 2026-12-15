@@ -42,6 +42,17 @@ Parser consequences:
 - Reset times come in both forms: `4:50am` and `7pm`.
 - The CLI's reset minute can differ by one from run to run (`6:59pm`, then `7pm`). claude.ai showed the rounded value.
 
+## Format change (seen 2026-12-12, measured 2026-12-15, CLI 2.1.347)
+
+An elapsed field now sits between `used` and `resets`:
+
+```
+Current session: NN% used · 48m of 5h · resets Mon D, H:MMam (Region/City)
+Current week (all models): NN% used · day 3 of 7 · resets Mon D, H:MMpm (Region/City)
+```
+
+v1.0.1's parser rejected these lines and the app reported `Unrecognized` from 2026-12-12. v1.0.2 accepts any `· ...` fields before `resets` and reads the window length from `of 5h` or `day N of 7` for the pace tick. The elapsed part itself is coarser (minutes, whole days) than working it out from the reset time, so it isn't used. Fetch time was 3.8 s on this run.
+
 ## Not verified yet
 
 - Cold start when WSL isn't running. `wsl --shutdown` would end the session doing the testing, so this gets tested from the running app in M2.

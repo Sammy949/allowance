@@ -52,4 +52,10 @@
 - Release builds are trimmed: 171 MB installed down to 92 MB. Drawer, menu, refill notification and live data were re-run on the trimmed build.
 - Rust rewrite planned in `05-rust-rewrite.md`.
 
-Next: Rust spike.
+## 2026-12-15: v1.0.2
+
+- CLI 2.1.347 added an elapsed field to the usage lines, and v1.0.1 has failed with `Unrecognized` since 2026-12-12. Parser fixed, details in `02-data-source.md`.
+- The pace tick uses the window length the CLI states, falling back to 5 h and 7 d. Cached to disk with the rest of the row.
+- 49 tests pass. Live run in the real app showed both rows with ticks matching the CLI's own elapsed figures.
+
+Next: background refresh and threshold alerts (ideas 4 and 5), then the Rust spike.
